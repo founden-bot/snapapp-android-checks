@@ -1,0 +1,1 @@
+# snapapp-android-checks\n\nAutomated tests of a [SnapApp](https://snapapp.im) app on several Android versions.\n
