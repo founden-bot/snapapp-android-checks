@@ -1,0 +1,22 @@
+name: first minute on a Mac
+on:
+  push: { branches: [mac] }
+jobs:
+  walk:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { os: [xcode-27, macos-26, macos-15], answer: [move, later] }
+    steps:
+      - uses: actions/checkout@v7
+      - name: No test reaches the site's own numbers
+        run: echo "0.0.0.0 snapapp.im www.snapapp.im" | sudo tee -a /etc/hosts
+      - run: shasum -a 256 SnapApp.dmg
+      - name: Dark mode on one of them
+        if: matrix.answer == 'later'
+        run: osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
+      - run: python3 walk.py SnapApp.dmg ${{ matrix.answer }} 0083
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.os }}-${{ matrix.answer }}', path: out }
