@@ -1,0 +1,16 @@
+name: The four small apps, installed as a buyer installs them
+on:
+  push: { branches: [direct] }
+jobs:
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.os }}', path: out }
