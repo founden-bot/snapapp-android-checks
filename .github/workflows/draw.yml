@@ -1,0 +1,21 @@
+name: SnapApp Draw on a Mac
+on:
+  push: { branches: [draw] }
+jobs:
+  walk:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    steps:
+      - uses: actions/checkout@v7
+      - run: tar -xzf draw.tgz
+      - name: Real mouse, real keys, filmed
+        run: python3 film.py "SnapApp Draw.app/Contents/MacOS/SnapAppDraw"
+      - name: Step by step, and the window in every language
+        if: always()
+        run: python3 walk.py "SnapApp Draw.app/Contents/MacOS/SnapAppDraw"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.os }}', path: out }
