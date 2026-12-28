@@ -1,0 +1,31 @@
+name: pub-windows
+on: push
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: LibreOffice
+        run: choco install libreoffice-fresh -y --no-progress | Select-Object -Last 3
+      - name: Files
+        shell: bash
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/apache/poi.git poi && cd poi && git sparse-checkout set test-data/publisher && cd ..
+          mkdir -p "one/" "tree/2019/Spring flyers" "tree/2020/News letters"
+          cp poi/test-data/publisher/*.pub one/; cp poi/test-data/publisher/Sample*.pub "tree/2019/Spring flyers/"; cp poi/test-data/publisher/Simple.pub "tree/2020/News letters/May news.pub"; cp poi/test-data/publisher/Sample.pub "tree/2020/News letters/"
+          ls one | wc -l; find tree -name '*.pub'
+      - name: One folder, Command Prompt
+        shell: cmd
+        run: |
+          cd one
+          echo %time%
+          "C:\Program Files\LibreOffice\program\soffice.com" --headless --convert-to pdf *.pub
+          echo %time%
+          dir /b *.pdf
+      - name: Folders in folders, PowerShell
+        shell: powershell
+        run: |
+          cd tree
+          Get-ChildItem -Recurse -Filter *.pub | ForEach-Object { & "C:\Program Files\LibreOffice\program\soffice.com" --headless --convert-to pdf --outdir $_.DirectoryName $_.FullName }
+          Get-ChildItem -Recurse -Filter *.pdf | ForEach-Object { "RESULT " + $_.FullName }
+          "VERSION " + (Get-Item "C:\Program Files\LibreOffice\program\soffice.exe").VersionInfo.ProductVersion
