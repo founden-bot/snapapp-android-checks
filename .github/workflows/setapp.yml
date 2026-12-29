@@ -1,0 +1,16 @@
+name: The Setapp editions of the small apps, first launch
+on:
+  push: { branches: [setapp] }
+jobs:
+  launch:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.os }}', path: out }
