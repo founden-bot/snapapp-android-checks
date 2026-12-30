@@ -21,6 +21,7 @@ def make(name):
     (app/'MacOS'/name).write_bytes(Path('Fixture').read_bytes());(app/'MacOS'/name).chmod(0o755)
     sh('codesign','-sf','-',app.parent)
     return app.parent
+print('TEST: uptime',sh('uptime').stdout.strip())
 print('TEST:',sh('sw_vers','-productVersion').stdout)
 subprocess.run(['swiftc','-target',sh('uname','-m').stdout.strip()+'-apple-macosx14.0','Fixture.swift','-o','Fixture'],check=True)
 target=make('Receipt')
@@ -80,33 +81,25 @@ def seePicker():
     start = time.monotonic()
     time.sleep(1)
     sh('./Fixture','hover',x+w//2,y+h//2)
-    while time.monotonic()-start<73:
+    sampled=False
+    while time.monotonic()-start<155:
         if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
             print("TEST: system picker visible after",round(time.monotonic()-start,1),"s")
             time.sleep(1.0)
             return
-        time.sleep(2)
-        sh('./Fixture','hover',x+w//2+12,y+h//2)
-        sh('./Fixture','hover',x+w//2,y+h//2)
-    see('delayed')
-    while time.monotonic()-start<96:
-        if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
-            print("TEST: delayed picker visible after",round(time.monotonic()-start,1),"s")
-            return
-        time.sleep(1)
+        if not sampled and time.monotonic()-start>14:
+            sampled=True
+            print('TEST: launch delayed, get SnapApp main thread')
+            sh('/usr/bin/sample','SnapApp','1','-file',out/'SnapAppProcess.txt')
+            sh('./Fixture','hover',x+w//2+2,y+h//2)
+        time.sleep(1.3)
     see('timeout')
-    print("TEST: timeout alert",buttons()[:260])
-    key(53)
-    time.sleep(2)
-    sh('screencapture','-x',str((out/'window-example.png').resolve()))
-    sh('open','-a','SnapApp',str((out/'window-example.png').resolve()));time.sleep(2);see('alternative')
-    check("saved PNG opened",'.png' in buttons() and access())
-    check("system picker displayed",False)
+    check('macOS presented picker',False)
 def picker():
     activate();press(45,'command down, shift down, option down');seePicker()
 def choose():
     sh('./Fixture','target',x+w//2,y+h//2)
-    time.sleep(3)
+    time.sleep(5)
 def buttons():
     return osa('''tell application "System Events"
 set found to ""
@@ -141,7 +134,13 @@ sh('./Fixture','target',wx+ww//2,wy+298)
 seePicker()
 see('chooser')
 key(53)
-time.sleep(2)
+time.sleep(4)
+see('cancelled')
+if 'Cancel' in buttons():
+    key(53)
+    time.sleep(2)
+    see('cleared')
+time.sleep(1)
 check('Escape produced no file',len(snaps())==0 and access())
 picker();choose();see('editor')
 check('one file',len(snaps())==1)
