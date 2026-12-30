@@ -42,16 +42,37 @@ def pick():
     sh('./Fixture','target',x+w//2,y+h//2)
     time.sleep(1.1)
 def log():return (out/'info.txt').read_text()
+def ax(name):
+    (out/(name+'-ax.txt')).write_text(osa('''tell application "System Events"
+set found to ""
+repeat with p in (every process)
+try
+if (count of windows of p) > 0 then
+set found to found & name of p & " " & (count of windows of p) & linefeed
+repeat with w in (windows of p)
+set found to found & (name of w) & " " & (position of w) & " " & (size of w) & linefeed
+if name of p is not "Finder" then
+set found to found & (entire contents of w as list) & linefeed
+end if
+end repeat
+end if
+end try
+end repeat
+return found
+end tell'''))
+def syslog():
+    (out/'os.txt').write_text(sh('log','show','--last','1m','--style','compact','--info','--predicate','process == "Chooser" OR (eventMessage CONTAINS[c] "picker" OR eventMessage CONTAINS[c] "SCContentSharing")').stdout[-120000:])
 see('picker')
+ax('picker')
+key(53)
+time.sleep(2)
+print("TEST: cancel", log()[-350:])
+if 'cancelled' not in log():key(53)
+sh('pkill','-x','Chooser');time.sleep(1)
+sh('open','--stderr',str((out/'info2.txt').resolve()),probe,'--args','pick');time.sleep(5)
 pick()
 see('picked')
-if 'chosen' not in log():
-    pick()
-    see('clicked')
-if 'chosen' not in log():
-    key(36);time.sleep(1)
-    see('return')
-if 'chosen' not in log():
-    key(53);time.sleep(1)
-see('final')
-print(log()[-1200:])
+ax('picked')
+time.sleep(2)
+print("TEST: second",(out/'info2.txt').read_text()[-600:])
+syslog()
