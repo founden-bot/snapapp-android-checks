@@ -13,7 +13,7 @@ if CommandLine.arguments.contains("paste") {
     exit(0)
 }
 if CommandLine.arguments.contains("drag") {
-    let x = Double(CommandLine.arguments[2])!, y = Double(CommandLine.arguments[3])!
+    let x = CGFloat(Double(CommandLine.arguments[2])!), y = CGFloat(Double(CommandLine.arguments[3])!)
     let src=CGEventSource(stateID:.hidSystemState)
     for i in -1...11 {
         let t:CGEventType = i == -1 ? .mouseMoved : (i == 0 ? .leftMouseDown : (i == 11 ? .leftMouseUp : .leftMouseDragged))

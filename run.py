@@ -35,7 +35,7 @@ def see(name):
     shot(name)
     data=sh('./Fixture','windows').stdout
     (out/(name+'.txt')).write_text(data)
-    print("TEST: windows", data.replace('\n',' ')[:620])
+    print('TEST: visible picker', 'SharedContentPicker' in data)
 def ax(name):
     (out/(name+'-ax.txt')).write_text(osa('''tell application "System Events"
 set found to ""
@@ -64,8 +64,11 @@ def check(desc,ok):
         see('failure');ax('failure')
         raise AssertionError(desc)
 def access():
-    r=sh(bin,'--diagnostics'); print('TEST:',r.stdout[:94])
-    return 'screenCaptureAuthorized=false' in r.stdout
+    path=(out/('access-'+str(time.time_ns())+'.txt')).resolve()
+    r=sh('open','-g','-n','-W','--stdout',path,app,'--args','--diagnostics')
+    result=path.read_text() if path.exists() else r.stderr
+    print('TEST:',result[:94])
+    return 'screenCaptureAuthorized=false' in result
 def press(n,mods='command down'):
     cmd=f'key code {n} using {{{mods}}}'
     print('TEST:',cmd,osa('tell application "System Events" to '+cmd))
