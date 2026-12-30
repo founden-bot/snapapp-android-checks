@@ -33,11 +33,25 @@ def click(x,y):print("TEST: click",x,y,osa(f'tell application "System Events" to
 def key(n):print('TEST: key',n,osa(f'tell application "System Events" to key code {n}'))
 probe=make('Chooser')
 sh('open','--stderr',str((out/'info.txt').resolve()),probe,'--args','pick');time.sleep(3)
-shot('picker')
-click(x+w//2,y+h//2);time.sleep(1.5)
-shot('picked')
-click(x+w//2,y+h//2);time.sleep(1.5)
-shot('clicked')
-key(36);time.sleep(2)
-shot('final')
-print((out/'info.txt').read_text()[-900:])
+def see(name):
+    shot(name)
+    data=sh('./Fixture','windows').stdout
+    (out/(name+'.txt')).write_text(data)
+    print("TEST: windows", data.replace('\n',' ')[:620])
+def pick():
+    sh('./Fixture','target',x+w//2,y+h//2)
+    time.sleep(1.1)
+def log():return (out/'info.txt').read_text()
+see('picker')
+pick()
+see('picked')
+if 'chosen' not in log():
+    pick()
+    see('clicked')
+if 'chosen' not in log():
+    key(36);time.sleep(1)
+    see('return')
+if 'chosen' not in log():
+    key(53);time.sleep(1)
+see('final')
+print(log()[-1200:])
