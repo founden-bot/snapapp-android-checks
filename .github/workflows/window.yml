@@ -1,0 +1,20 @@
+name: One window on a clean Mac
+on:
+  push: { branches: [one-window] }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15-intel, macos-26-intel] }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Local only
+        run: echo "0.0.0.0 snapapp.im www.snapapp.im" | sudo tee -a /etc/hosts
+      - run: python3 -u run.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: '${{ matrix.os }}', path: out, retention-days: 3 }
