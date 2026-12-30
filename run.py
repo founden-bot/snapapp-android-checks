@@ -31,17 +31,11 @@ bounds=rect("Receipt");print('TARGET:',bounds)
 x,y,w,h=[int(a) for a in bounds.split(', ')]
 def click(x,y):print("TEST: click",x,y,osa(f'tell application "System Events" to click at {{{x},{y}}}'))
 def key(n):print('TEST: key',n,osa(f'tell application "System Events" to key code {n}'))
-probe=make('Chooser')
-sh('open','--stderr',str((out/'info.txt').resolve()),probe,'--args','pick');time.sleep(3)
 def see(name):
     shot(name)
     data=sh('./Fixture','windows').stdout
     (out/(name+'.txt')).write_text(data)
     print("TEST: windows", data.replace('\n',' ')[:620])
-def pick():
-    sh('./Fixture','target',x+w//2,y+h//2)
-    time.sleep(1.1)
-def log():return (out/'info.txt').read_text()
 def ax(name):
     (out/(name+'-ax.txt')).write_text(osa('''tell application "System Events"
 set found to ""
@@ -60,19 +54,108 @@ end try
 end repeat
 return found
 end tell'''))
-def syslog():
-    (out/'os.txt').write_text(sh('log','show','--last','1m','--style','compact','--info','--predicate','process == "Chooser" OR (eventMessage CONTAINS[c] "picker" OR eventMessage CONTAINS[c] "SCContentSharing")').stdout[-120000:])
-see('picker')
-ax('picker')
+import shutil,hashlib
+app=Path('/Applications/SnapApp.app')
+bin=app/'Contents/MacOS/SnapApp'
+pictures=Path.home()/'Pictures/SnapApp'
+def check(desc,ok):
+    print("CHECK",desc,"PASS" if ok else "FAIL")
+    if not ok:
+        see('failure');ax('failure')
+        raise AssertionError(desc)
+def access():
+    r=sh(bin,'--diagnostics'); print('TEST:',r.stdout[:94])
+    return 'screenCaptureAuthorized=false' in r.stdout
+def press(n,mods='command down'):
+    cmd=f'key code {n} using {{{mods}}}'
+    print('TEST:',cmd,osa('tell application "System Events" to '+cmd))
+def snaps():return list(pictures.glob('*.png'))
+def activate():
+    print('TEST: activate',osa('tell application "SnapApp" to activate'))
+    time.sleep(.8)
+def picker():
+    activate();press(45,'command down, shift down, option down');time.sleep(3)
+def choose():
+    sh('./Fixture','target',x+70,y+h//2)
+    time.sleep(3)
+def buttons():
+    return osa('''tell application "System Events"
+set found to ""
+repeat with p in (every process)
+try
+repeat with w in (windows of p)
+set found to found & name of p & " " & name of w & " "
+repeat with b in (buttons of w)
+set found to found & name of b & ","
+end repeat
+repeat with s in (sheets of w)
+repeat with b in buttons of s
+set found to found & name of b & ","
+end repeat
+end repeat
+set found to found & linefeed
+end repeat
+end try
+end repeat
+return found
+end tell''')
+print('TEST: zip',hashlib.sha256(Path('SnapApp.zip').read_bytes()).hexdigest())
+subprocess.run(['ditto','-x','-k','SnapApp.zip','/Applications'],check=True)
+subprocess.run(['codesign','--verify','--deep','--strict',app],check=True)
+check('clean',access() and len(snaps())==0)
+sh('open','--stderr',str((out/'app.txt').resolve()),app)
+time.sleep(5)
+see('welcome')
+picker()
+see('chooser')
 key(53)
 time.sleep(2)
-print("TEST: cancel", log()[-350:])
-if 'cancelled' not in log():key(53)
-sh('pkill','-x','Chooser');time.sleep(1)
-sh('open','--stderr',str((out/'info2.txt').resolve()),probe,'--args','pick');time.sleep(5)
-pick()
-see('picked')
-ax('picked')
-time.sleep(2)
-print("TEST: second",(out/'info2.txt').read_text()[-600:])
-syslog()
+check('Escape produced no file',len(snaps())==0 and access())
+picker();choose();see('editor')
+check('one file',len(snaps())==1)
+f=snaps()[0]
+shutil.copy(f,out/'selected.png')
+info=sh('./Fixture','sample',f).stdout.strip()
+print('TEST: selected size and RGB',info)
+W,H,r,g,b,a=map(float,info.split())
+check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9 and access())
+check('editor', '.png' in buttons())
+ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
+key(11);time.sleep(1)
+sh('./Fixture','drag',ex+ew//2,ey+eh//2+40)
+time.sleep(1);see('redact')
+press(8);time.sleep(2)
+print('TEST: copied pixels', sh('./Fixture','paste').stdout)
+tries=sh('defaults','read','co.founden.nativesnippingtool','pro.tries.redact').stdout.strip()
+check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists() and access())
+activate();press(45);time.sleep(3);see('permission')
+print('TEST: buttons',buttons()[:300])
+deny=osa('''tell application "System Events"
+repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
+if exists button "Deny" of window 1 of p then
+click button "Deny" of window 1 of p
+return "denied"
+end if
+end repeat
+end tell''')
+print('TEST: denial',deny)
+time.sleep(3);see('after-denial')
+print('TEST: buttons',buttons()[:300])
+s=osa('''tell application "System Events" to tell process "SnapApp"
+repeat with w in windows
+if exists button "Capture a window" of sheet 1 of w then
+click button "Capture a window" of sheet 1 of w
+return "sheet"
+end if
+if exists button "Capture a window" of w then
+click button "Capture a window" of w
+return "dialog"
+end if
+end repeat
+end tell''')
+print('TEST: recovery',s);time.sleep(3);see('second-picker')
+choose();see('recovered')
+check('recovered after refusing screen access',len(snaps())==2 and access() and s in ('sheet','dialog'))
+key(11);time.sleep(2);see('offer')
+print("TEST: final", buttons()[:350])
+print('DONE')

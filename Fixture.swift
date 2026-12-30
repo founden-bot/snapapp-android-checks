@@ -1,5 +1,30 @@
 import AppKit
-import ScreenCaptureKit
+if CommandLine.arguments.contains("sample") {
+    let path=CommandLine.arguments[2]
+    let image=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:path)))!
+    let color=image.colorAt(x:44,y:72)!.usingColorSpace(.sRGB)!
+    print(image.pixelsWide,image.pixelsHigh,color.redComponent,color.greenComponent,color.blueComponent,color.alphaComponent)
+    exit(0)
+}
+if CommandLine.arguments.contains("paste") {
+    guard let tiff=NSPasteboard.general.data(forType:.tiff), let image=NSBitmapImageRep(data:tiff) else {exit(1)}
+    try! image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/pasted.png"))
+    print(image.pixelsWide,image.pixelsHigh)
+    exit(0)
+}
+if CommandLine.arguments.contains("drag") {
+    let x = Double(CommandLine.arguments[2])!, y = Double(CommandLine.arguments[3])!
+    let src=CGEventSource(stateID:.hidSystemState)
+    for i in -1...11 {
+        let t:CGEventType = i == -1 ? .mouseMoved : (i == 0 ? .leftMouseDown : (i == 11 ? .leftMouseUp : .leftMouseDragged))
+        let p = CGPoint(x:x-80+CGFloat(max(0,min(i,10)))*15, y:y-25+CGFloat(max(0,min(i,10)))*5)
+        let e=CGEvent(mouseEventSource:src, mouseType:t, mouseCursorPosition:p,mouseButton:.left)
+        e?.setIntegerValueField(.mouseEventClickState,value:1)
+        e?.post(tap:.cghidEventTap)
+        Thread.sleep(forTimeInterval:0.06)
+    }
+    exit(0)
+}
 if CommandLine.arguments.contains("target") {
     let point=CGPoint(x: Double(CommandLine.arguments[2])!,y: Double(CommandLine.arguments[3])!)
     let src=CGEventSource(stateID:.hidSystemState)
@@ -32,44 +57,4 @@ label.frame = NSRect(x: 38, y: 145, width: 320, height: 50)
 box.contentView?.addSubview(label)
 box.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
-class Probe: NSObject, SCContentSharingPickerObserver,SCStreamOutput,SCStreamDelegate {
-    var active: SCStream?
-    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard active === stream, sample.isValid, let b=sample.imageBuffer else {return}
-        active=nil
-        NSLog("TEST: got %d × %d",CVPixelBufferGetWidth(b),CVPixelBufferGetHeight(b))
-        stream.stopCapture { _ in NSLog("TEST: stopped %@", String(describing: CGPreflightScreenCaptureAccess())) }
-    }
-    func stream(_ stream: SCStream, didStopWithError error: Error) { NSLog("TEST: lost %@",error.localizedDescription) }
-
-    func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) { NSLog("TEST: cancelled") }
-    func contentSharingPickerStartDidFailWithError(_ error: Error) { NSLog("TEST: failed %@",error.localizedDescription) }
-    func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) { NSLog("TEST: chosen %@ %@ %@",String(describing:filter.style),NSStringFromRect(filter.contentRect),String(describing:filter.pointPixelScale))
-        let c=SCStreamConfiguration()
-        c.width=Int(filter.contentRect.width*CGFloat(filter.pointPixelScale))
-        c.height=Int(filter.contentRect.height*CGFloat(filter.pointPixelScale))
-        c.showsCursor=false;c.capturesAudio=false;c.ignoreShadowsSingleWindow=true
-        let live=SCStream(filter:filter,configuration:c,delegate:self)
-        active=live
-        do {
-            try live.addStreamOutput(self,type:.screen,sampleHandlerQueue:.main)
-            live.startCapture { e in NSLog("TEST: started %@",e?.localizedDescription ?? "OK") }
-        } catch { NSLog("TEST: issue %@",error.localizedDescription) }
-    }
-}
-let probe = Probe()
-if CommandLine.arguments.contains("pick") {
-    let picker=SCContentSharingPicker.shared
-    var c=SCContentSharingPickerConfiguration()
-    c.allowedPickerModes = [.singleWindow]
-    c.allowsChangingSelectedContent=false
-    picker.defaultConfiguration=c
-    picker.add(probe)
-    picker.isActive=true
-    box.orderOut(nil)
-    DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
-        NSLog("TEST: before %@", String(describing:CGPreflightScreenCaptureAccess()))
-        picker.present()
-    }
-}
 app.run()
