@@ -77,6 +77,36 @@ def snaps():return list(pictures.glob('*.png'))
 def activate():
     print('TEST: activate',osa('tell application "SnapApp" to activate'))
     time.sleep(.8)
+def seePicker():
+    start = time.monotonic()
+    time.sleep(1)
+    sh('./Fixture','hover',x+w//2,y+h//2)
+    while time.monotonic()-start<148:
+        if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
+            print("TEST: system picker visible after",round(time.monotonic()-start,1),"s")
+            time.sleep(1.0)
+            return
+        time.sleep(1.3)
+    see('timeout')
+    check('macOS presented picker',False)
+def picker():
+    activate();press(45,'command down, shift down, option down');seePicker()
+def choose():
+    sh('./Fixture','target',x+w//2,y+h//2)
+def awaitEditor(name):
+    t = time.monotonic()
+    sampled=False
+    while time.monotonic()-t<145:
+        has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines())
+        if has:
+            print("TEST: "+name+" appeared after",round(time.monotonic()-t,1),"s")
+            time.sleep(1.3);see(name);return
+        if not sampled and time.monotonic()-t>9:
+            sampled=True
+            sh('/usr/bin/sample','SnapApp','1','-file',out/(name+'Process.txt'))
+        time.sleep(1.1)
+    see(name)
+    check('editor',False)
 def buttons():
     return osa('''tell application "System Events"
 set found to ""
@@ -111,45 +141,41 @@ press(21,'shift down, command down')
 time.sleep(2);key(49);time.sleep(1.7)
 sh('./Fixture','hover',x+w//2,y+h//2)
 sh('./Fixture','target',x+w//2,y+h//2)
-end=time.monotonic()+12
+end=time.monotonic()+14
 files=set(desk.glob('*.png'))-prev
 while not files and time.monotonic()<end:
     time.sleep(.8)
     files=set(desk.glob('*.png'))-prev
-print('TEST: native Shift Command 4 then Space saved',len(files))
-if files:
-    file=files.pop()
-else:
-    key(53)
-    time.sleep(2)
-    file=desk/'Receipt.png'
-    sh('screencapture','-x','-R'+','.join(str(q) for q in (x,y,w,h)),file)
-check('system screenshot saved',file.exists())
+check('macOS Shift Command 4 then Space saved a file',len(files)==1)
+file=files.pop()
 shutil.copy(file,out/'receipt.png')
 before=hashlib.sha256(file.read_bytes()).digest()
-print('TEST: screenshot size and color',sh('./Fixture','sample',file).stdout)
-activate();press(31);time.sleep(3)
-see('open-dialog')
-press(5,'shift down, command down');time.sleep(1)
-subprocess.run(['pbcopy'],input=str(file),text=True)
-press(9);time.sleep(2)
-key(36);time.sleep(1.8);key(36);time.sleep(4)
-see('editor')
-opened='.png' in (out/'editor.txt').read_text()
-print("TEST: opened via File > Open Image",opened)
-if not opened:
-    key(53);time.sleep(1);key(53)
-    sh('open','-a','SnapApp',file)
-    time.sleep(4);see('alternative')
-    opened='.png' in (out/'alternative.txt').read_text()
-check('editor open with Screen Recording off',opened and access())
+sh('open','-a','SnapApp',file)
+awaitEditor('imported')
+check('import with access off',access() and len(snaps())==1)
+press(13);time.sleep(2)
+check('original unchanged',hashlib.sha256(file.read_bytes()).digest()==before)
+picker()
+see('chooser')
+key(53)
+time.sleep(4)
+check('Escape produced no file',len(snaps())==1 and access())
+if 'Cancel' in buttons(): key(53);time.sleep(2)
+picker();choose();awaitEditor('editor')
+check('one file',len(snaps())==2)
+f=max(snaps(),key=lambda i:i.stat().st_mtime_ns)
+shutil.copy(f,out/'selected.png')
+info=sh('./Fixture','sample',f).stdout.strip()
+print('TEST: selected size and RGB',info)
+W,H,r,g,b,a=map(float,info.split())
+check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9 and access())
+check('editor', '.png' in (out/'editor.txt').read_text())
 ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
 key(11);time.sleep(1)
-sh('./Fixture','drag',ex+ew//2+84,ey+eh//2-24)
+sh('./Fixture','drag',ex+ew//2+88,ey+eh//2-18)
 time.sleep(1);see('redact')
 press(8);time.sleep(2)
-print('TEST: copied pixels',sh('./Fixture','paste').stdout)
+print('TEST: copied pixels', sh('./Fixture','paste').stdout)
 tries=sh('defaults','read','co.founden.nativesnippingtool','pro.tries.redact').stdout.strip()
-check('original unchanged',hashlib.sha256(file.read_bytes()).digest()==before)
-check('redacted copy with access off',tries=='1' and (out/'pasted.png').exists() and access())
-print('DONE')
+check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists() and access())
+print("DONE")
