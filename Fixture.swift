@@ -39,11 +39,30 @@ if CommandLine.arguments.contains("paste") {
     exit(0)
 }
 if CommandLine.arguments.contains("drag") {
-    let x = CGFloat(Double(CommandLine.arguments[2])!), y = CGFloat(Double(CommandLine.arguments[3])!)
+    let args = CommandLine.arguments.dropFirst(2).map { Int($0)! }
+    let shot=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:"out/before-drag.png")))!
+    let scale = CGFloat(shot.pixelsWide)/CGDisplayBounds(CGMainDisplayID()).width
+    let x = Int(CGFloat(args[0]+args[2]/2)*scale), y = Int(CGFloat(args[1]+args[3]/2)*scale)
+    func green(_ x:Int, _ y:Int) -> Bool {
+        guard let c=shot.colorAt(x:x,y:y)?.usingColorSpace(.sRGB) else {return false}
+        return c.greenComponent>0.45 && c.blueComponent>0.3 && c.redComponent<0.24 && c.blueComponent<0.64
+    }
+    var l = x, r = x
+    // Measure the actual canvas layout after the tool and any offer are visible.
+    let scanY = y + Int(64*scale)
+    while green(l, scanY) {l -= 1}
+    while green(r, scanY) {r += 1}
+    guard r-l>130 else {exit(1)}
+    let sampleX=l+(r-l)/4
+    let top=(Int(CGFloat(args[1]+88)*scale)...scanY).first {green(sampleX,$0)}!
+    let bottom=(scanY...Int(CGFloat(args[1]+args[3]-32)*scale)).reversed().first {green(sampleX,$0)}!
+    let area=CGRect(x:CGFloat(l)/scale,y:CGFloat(top)/scale,width:CGFloat(r-l)/scale,height:CGFloat(bottom-top)/scale)
+    print("image",area)
     let src=CGEventSource(stateID:.hidSystemState)
     for i in -1...11 {
         let t:CGEventType = i == -1 ? .mouseMoved : (i == 0 ? .leftMouseDown : (i == 11 ? .leftMouseUp : .leftMouseDragged))
-        let p = CGPoint(x:x-80+CGFloat(max(0,min(i,10)))*15, y:y-36+CGFloat(max(0,min(i,10)))*7)
+        let t = CGFloat(max(0,min(i,10)))/10
+        let p = CGPoint(x:area.minX+(0.49+0.24*t)*area.width, y:area.minY+(0.29+0.22*t)*area.height)
         let e=CGEvent(mouseEventSource:src, mouseType:t, mouseCursorPosition:p,mouseButton:.left)
         e?.setIntegerValueField(.mouseEventClickState,value:1)
         e?.post(tap:.cghidEventTap)

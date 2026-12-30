@@ -81,7 +81,13 @@ def seePicker():
     start = time.monotonic()
     time.sleep(1)
     sh('./Fixture','hover',x+w//2,y+h//2)
-    while time.monotonic()-start<148:
+    i = 0
+    while time.monotonic()-start<94:
+        i+=1
+        if i in (3,10,20,35):
+            see("picking-"+str(i))
+            sh('./Fixture','hover',x+w//2+14,y+h//2)
+            sh('./Fixture','hover',x+w//2,y+h//2)
         if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
             print("TEST: system picker visible after",round(time.monotonic()-start,1),"s")
             time.sleep(1.0)
@@ -172,7 +178,10 @@ check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and 
 check('editor', '.png' in (out/'editor.txt').read_text())
 ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
 key(11);time.sleep(1)
-sh('./Fixture','drag',ex+ew//2+70,ey+eh//2-5)
+shot("before-drag")
+drag=sh('./Fixture','drag',ex,ey,ew,eh)
+print("TEST: target",drag.returncode,drag.stdout)
+check("located receipt",drag.returncode==0)
 time.sleep(1);see('redact')
 press(8);time.sleep(2)
 print('TEST: copied pixels', sh('./Fixture','paste').stdout)
@@ -206,7 +215,9 @@ return "dialog"
 end if
 end repeat
 end tell''')
-print('TEST: recovery',s);seePicker();see('second-picker')
+print('TEST: recovery',s)
+check('recovery button found',s in ('sheet','dialog'))
+seePicker();see('second-picker')
 choose();awaitEditor('recovered')
 check('recovered after refusing screen access',len(snaps())==3 and access() and s in ('sheet','dialog'))
 key(11);time.sleep(2);see('offer')
