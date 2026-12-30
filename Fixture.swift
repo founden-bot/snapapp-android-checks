@@ -17,7 +17,7 @@ if CommandLine.arguments.contains("drag") {
     let src=CGEventSource(stateID:.hidSystemState)
     for i in -1...11 {
         let t:CGEventType = i == -1 ? .mouseMoved : (i == 0 ? .leftMouseDown : (i == 11 ? .leftMouseUp : .leftMouseDragged))
-        let p = CGPoint(x:x-80+CGFloat(max(0,min(i,10)))*15, y:y-25+CGFloat(max(0,min(i,10)))*5)
+        let p = CGPoint(x:x-80+CGFloat(max(0,min(i,10)))*15, y:y-36+CGFloat(max(0,min(i,10)))*7)
         let e=CGEvent(mouseEventSource:src, mouseType:t, mouseCursorPosition:p,mouseButton:.left)
         e?.setIntegerValueField(.mouseEventClickState,value:1)
         e?.post(tap:.cghidEventTap)

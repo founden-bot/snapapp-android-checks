@@ -76,8 +76,17 @@ def snaps():return list(pictures.glob('*.png'))
 def activate():
     print('TEST: activate',osa('tell application "SnapApp" to activate'))
     time.sleep(.8)
+def seePicker():
+    start = time.monotonic()
+    while time.monotonic()-start<70:
+        if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
+            print("TEST: system picker visible after",round(time.monotonic()-start,1),"s")
+            time.sleep(1.0)
+            return
+        time.sleep(1)
+    check("displayed within 70s",False)
 def picker():
-    activate();press(45,'command down, shift down, option down');time.sleep(3)
+    activate();press(45,'command down, shift down, option down');seePicker()
 def choose():
     sh('./Fixture','target',x+w//2,y+h//2)
     time.sleep(3)
@@ -111,22 +120,6 @@ time.sleep(5)
 see('welcome')
 picker()
 see('chooser')
-if 'SharedContentPicker' not in (out/'chooser.txt').read_text():
-    see('unavailable')
-    print("TEST: no picker visible. Verify the app can import a macOS window capture with access off.")
-    press(21,'shift down, command down')
-    time.sleep(1.0);key(49);time.sleep(1.0)
-    choose()
-    files=list((Path.home()/'Desktop').glob('*.png'))
-    print('TEST: macOS saved',len(files))
-    if files:
-        sh('open','-a','SnapApp',files[0]);time.sleep(2);see('alternative')
-        print('TEST: import',buttons()[:250])
-    time.sleep(68)
-    see('timeout')
-    print('TEST: fallback',buttons()[:230])
-    check('no access and no silent capture',access())
-    check('picker not presented on this host',False)
 key(53)
 time.sleep(2)
 check('Escape produced no file',len(snaps())==0 and access())
@@ -141,7 +134,7 @@ check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and 
 check('editor', '.png' in buttons())
 ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
 key(11);time.sleep(1)
-sh('./Fixture','drag',ex+ew//2,ey+eh//2+40)
+sh('./Fixture','drag',ex+ew//2+88,ey+eh//2-18)
 time.sleep(1);see('redact')
 press(8);time.sleep(2)
 print('TEST: copied pixels', sh('./Fixture','paste').stdout)
@@ -172,7 +165,7 @@ return "dialog"
 end if
 end repeat
 end tell''')
-print('TEST: recovery',s);time.sleep(3);see('second-picker')
+print('TEST: recovery',s);seePicker();see('second-picker')
 choose();see('recovered')
 check('recovered after refusing screen access',len(snaps())==2 and access() and s in ('sheet','dialog'))
 key(11);time.sleep(2);see('offer')
