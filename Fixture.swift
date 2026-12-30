@@ -69,7 +69,7 @@ if CommandLine.arguments.contains("pick") {
     box.orderOut(nil)
     DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
         NSLog("TEST: before %@", String(describing:CGPreflightScreenCaptureAccess()))
-        picker.present(using:.window)
+        picker.present()
     }
 }
 app.run()
