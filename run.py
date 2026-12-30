@@ -79,7 +79,7 @@ def activate():
 def picker():
     activate();press(45,'command down, shift down, option down');time.sleep(3)
 def choose():
-    sh('./Fixture','target',x+70,y+h//2)
+    sh('./Fixture','target',x+w//2,y+h//2)
     time.sleep(3)
 def buttons():
     return osa('''tell application "System Events"
@@ -111,6 +111,22 @@ time.sleep(5)
 see('welcome')
 picker()
 see('chooser')
+if 'SharedContentPicker' not in (out/'chooser.txt').read_text():
+    see('unavailable')
+    print("TEST: no picker visible. Verify the app can import a macOS window capture with access off.")
+    press(21,'shift down, command down')
+    time.sleep(1.0);key(49);time.sleep(1.0)
+    choose()
+    files=list((Path.home()/'Desktop').glob('*.png'))
+    print('TEST: macOS saved',len(files))
+    if files:
+        sh('open','-a','SnapApp',files[0]);time.sleep(2);see('alternative')
+        print('TEST: import',buttons()[:250])
+    time.sleep(68)
+    see('timeout')
+    print('TEST: fallback',buttons()[:230])
+    check('no access and no silent capture',access())
+    check('picker not presented on this host',False)
 key(53)
 time.sleep(2)
 check('Escape produced no file',len(snaps())==0 and access())

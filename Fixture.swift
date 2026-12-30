@@ -47,7 +47,7 @@ if CommandLine.arguments.contains("windows") {
 }
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
-let box = NSWindow(contentRect: NSRect(x: 60, y: 120, width: 400, height: 300), styleMask: [.titled,.closable], backing: .buffered, defer: false)
+let box = NSWindow(contentRect: NSRect(x: 10, y: 120, width: 400, height: 300), styleMask: [.titled,.closable], backing: .buffered, defer: false)
 box.title = "Window proof"
 box.backgroundColor = NSColor(srgbRed: 0.1, green: 0.64, blue: 0.42, alpha: 1)
 let label = NSTextField(labelWithString: "Travel receipt     27.50")
