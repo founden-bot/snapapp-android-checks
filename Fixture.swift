@@ -25,6 +25,18 @@ if CommandLine.arguments.contains("drag") {
     }
     exit(0)
 }
+if CommandLine.arguments.contains("hover") {
+    let point=CGPoint(x: Double(CommandLine.arguments[2])!,y: Double(CommandLine.arguments[3])!)
+    let src=CGEventSource(stateID:.hidSystemState)
+    let pos=CGEvent(source:nil)?.location ?? .zero
+    for i in 1...15 {
+        let t=CGFloat(i)/15.0
+        let p=CGPoint(x:pos.x+(point.x-pos.x)*t, y:pos.y+(point.y-pos.y)*t)
+        CGEvent(mouseEventSource:src, mouseType:.mouseMoved,mouseCursorPosition:p,mouseButton:.left)?.post(tap:.cghidEventTap)
+        Thread.sleep(forTimeInterval:0.04)
+    }
+    exit(0)
+}
 if CommandLine.arguments.contains("target") {
     let point=CGPoint(x: Double(CommandLine.arguments[2])!,y: Double(CommandLine.arguments[3])!)
     let src=CGEventSource(stateID:.hidSystemState)

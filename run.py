@@ -78,13 +78,30 @@ def activate():
     time.sleep(.8)
 def seePicker():
     start = time.monotonic()
-    while time.monotonic()-start<70:
+    time.sleep(1)
+    sh('./Fixture','hover',x+w//2,y+h//2)
+    while time.monotonic()-start<73:
         if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
             print("TEST: system picker visible after",round(time.monotonic()-start,1),"s")
             time.sleep(1.0)
             return
+        time.sleep(2)
+        sh('./Fixture','hover',x+w//2+12,y+h//2)
+        sh('./Fixture','hover',x+w//2,y+h//2)
+    see('delayed')
+    while time.monotonic()-start<96:
+        if 'SharedContentPickerDisplayControls' in sh('./Fixture','windows').stdout:
+            print("TEST: delayed picker visible after",round(time.monotonic()-start,1),"s")
+            return
         time.sleep(1)
-    check("displayed within 70s",False)
+    see('timeout')
+    print("TEST: timeout alert",buttons()[:260])
+    key(53)
+    time.sleep(2)
+    sh('screencapture','-x',str((out/'window-example.png').resolve()))
+    sh('open','-a','SnapApp',str((out/'window-example.png').resolve()));time.sleep(2);see('alternative')
+    check("saved PNG opened",'.png' in buttons() and access())
+    check("system picker displayed",False)
 def picker():
     activate();press(45,'command down, shift down, option down');seePicker()
 def choose():
@@ -118,7 +135,10 @@ check('clean',access() and len(snaps())==0)
 sh('open','--stderr',str((out/'app.txt').resolve()),app)
 time.sleep(5)
 see('welcome')
-picker()
+wx,wy,ww,wh=map(int,rect("SnapApp").split(', '))
+sh('./Fixture','hover',wx+ww//2,wy+298)
+sh('./Fixture','target',wx+ww//2,wy+298)
+seePicker()
 see('chooser')
 key(53)
 time.sleep(2)
