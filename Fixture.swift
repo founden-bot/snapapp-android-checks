@@ -6,6 +6,32 @@ if CommandLine.arguments.contains("sample") {
     print(image.pixelsWide,image.pixelsHigh,color.redComponent,color.greenComponent,color.blueComponent,color.alphaComponent)
     exit(0)
 }
+if CommandLine.arguments.contains("covered") {
+    let image=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[2])))!
+    let original=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:"out/selected.png")))!
+    guard original.pixelsWide == image.pixelsWide && original.pixelsHigh == image.pixelsHigh else {exit(1)}
+    let scale = image.pixelsWide / 400
+    guard scale > 0 else {exit(1)}
+    var digits = 0, label = 0
+    // Test the actual white pixels of the synthetic receipt, allowing for OS font metrics.
+    for y in (105*scale)..<(225*scale) {
+        for x in (34*scale)..<(311*scale) {
+            let before = original.colorAt(x:x,y:y)!.usingColorSpace(.sRGB)!
+            guard before.redComponent>0.85 && before.greenComponent>0.85 && before.blueComponent>0.85 else {continue}
+            let c = image.colorAt(x:x,y:y)!.usingColorSpace(.sRGB)!
+            if x >= 205*scale {
+                digits += 1
+                guard c.redComponent<0.03 && c.greenComponent<0.03 && c.blueComponent<0.03 && c.alphaComponent>0.97 else {exit(1)}
+            } else if x < 166*scale {
+                label += 1
+                guard c.redComponent>0.8 && c.greenComponent>0.8 && c.blueComponent>0.8 else {exit(1)}
+            }
+        }
+    }
+    guard digits>70 && label>120 else {exit(1)}
+    print(digits, label)
+    exit(0)
+}
 if CommandLine.arguments.contains("paste") {
     guard let tiff=NSPasteboard.general.data(forType:.tiff), let image=NSBitmapImageRep(data:tiff) else {exit(1)}
     try! image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/pasted.png"))

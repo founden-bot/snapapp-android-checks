@@ -97,7 +97,7 @@ def awaitEditor(name):
     t = time.monotonic()
     sampled=False
     while time.monotonic()-t<145:
-        has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines())
+        has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines()) and (name!='recovered' or len(snaps())==3)
         if has:
             print("TEST: "+name+" appeared after",round(time.monotonic()-t,1),"s")
             time.sleep(1.3);see(name);return
@@ -172,10 +172,44 @@ check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and 
 check('editor', '.png' in (out/'editor.txt').read_text())
 ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
 key(11);time.sleep(1)
-sh('./Fixture','drag',ex+ew//2+88,ey+eh//2-18)
+sh('./Fixture','drag',ex+ew//2+70,ey+eh//2-5)
 time.sleep(1);see('redact')
 press(8);time.sleep(2)
 print('TEST: copied pixels', sh('./Fixture','paste').stdout)
 tries=sh('defaults','read','co.founden.nativesnippingtool','pro.tries.redact').stdout.strip()
 check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists() and access())
-print("DONE")
+covered=sh('./Fixture','covered',out/'pasted.png')
+print("TEST: masked digits and intact label, pixels",covered.stdout.strip())
+check('clipboard has a solid cover over the amount',covered.returncode==0)
+activate();press(45);time.sleep(3);see('permission')
+print('TEST: buttons',buttons()[:300])
+deny=osa('''tell application "System Events"
+repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
+if exists button "Deny" of window 1 of p then
+click button "Deny" of window 1 of p
+return "denied"
+end if
+end repeat
+end tell''')
+print('TEST: denial',deny)
+time.sleep(3);see('after-denial')
+print('TEST: buttons',buttons()[:300])
+s=osa('''tell application "System Events" to tell process "SnapApp"
+repeat with w in windows
+if exists button "Capture a window" of sheet 1 of w then
+click button "Capture a window" of sheet 1 of w
+return "sheet"
+end if
+if exists button "Capture a window" of w then
+click button "Capture a window" of w
+return "dialog"
+end if
+end repeat
+end tell''')
+print('TEST: recovery',s);seePicker();see('second-picker')
+choose();awaitEditor('recovered')
+check('recovered after refusing screen access',len(snaps())==3 and access() and s in ('sheet','dialog'))
+key(11);time.sleep(2);see('offer')
+print("TEST: final", buttons()[:350])
+check("another use opens Pro offer", "SnapApp SnapApp Pro" in (out/'offer.txt').read_text())
+print('DONE')
