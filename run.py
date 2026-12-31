@@ -68,7 +68,9 @@ def check(desc,ok):
     if not ok:
         print('TEST: procs', sh('pgrep', '-fl', 'SnapApp').stdout.strip())
         sh('/usr/bin/sample', 'SnapApp', '1', '-file', out/'failure-sample.txt')
-        (out/'macos-log.txt').write_text(sh('/usr/bin/log','show','--last','3m','--style','compact','--predicate','subsystem CONTAINS "ScreenCapture" OR process CONTAINS "Picker" OR process == "replayd" OR process == "SnapApp"').stdout[-20000:])
+        rp_log = sh('/usr/bin/log','show','--last','3m','--style','compact','--predicate','subsystem CONTAINS "ScreenCapture" OR process CONTAINS "Picker" OR process == "replayd" OR process == "screencaptureui" OR (process == "SnapApp" AND subsystem != "com.apple.network" AND subsystem != "com.apple.CFNetwork")').stdout
+        (out/'macos-log.txt').write_text(rp_log[-60000:])
+        print('TEST: rp_log tail:', rp_log[-3000:])
         see('failure');ax('failure')
         raise AssertionError(desc)
 def access():
@@ -89,7 +91,7 @@ def seePicker():
     time.sleep(1)
     sh('./Fixture','hover',x+w//2,y+h//2)
     i = 0
-    while time.monotonic()-start<94:
+    while time.monotonic()-start<55:
         i+=1
         if i in (3,10,20,35):
             see("picking-"+str(i))
