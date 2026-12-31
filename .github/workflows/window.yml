@@ -6,6 +6,9 @@ jobs:
   check:
     runs-on: macos-26-intel
     timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix: { run: [a, b] }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -15,4 +18,4 @@ jobs:
         timeout-minutes: 11
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: 'macos-26-intel', path: out, retention-days: 3 }
+        with: { name: 'macos-26-intel-${{ matrix.run }}', path: out, retention-days: 3 }

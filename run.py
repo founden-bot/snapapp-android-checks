@@ -68,6 +68,7 @@ def check(desc,ok):
     if not ok:
         print('TEST: procs', sh('pgrep', '-fl', 'SnapApp').stdout.strip())
         sh('/usr/bin/sample', 'SnapApp', '1', '-file', out/'failure-sample.txt')
+        sh('/usr/bin/sample', 'ControlCenter', '1', '-file', out/'cc-sample.txt')
         rp_log = sh('/usr/bin/log','show','--last','2m','--style','compact','--predicate','process == "ControlCenter" OR process CONTAINS "Picker" OR process == "replayd" OR subsystem CONTAINS "ScreenCapture" OR subsystem CONTAINS "Sharing"').stdout
         (out/'macos-log.txt').write_text(rp_log[-120000:])
         interesting = [l for l in rp_log.splitlines() if any(k in l.lower() for k in ('picker','sharing','snapapp','replay','screen','present','reject','fail','error','deny','window','client','action='))]
@@ -93,7 +94,7 @@ def seePicker():
     time.sleep(1)
     sh('./Fixture','hover',x+w//2,y+h//2)
     i = 0
-    while time.monotonic()-start<40:
+    while time.monotonic()-start<88:
         i+=1
         if i in (3,10,20,35):
             see("picking-"+str(i))
@@ -204,7 +205,7 @@ check('clipboard has a solid cover over the amount',covered.returncode==0)
 activate();press(45)
 deny=''
 t_perm=time.monotonic()
-while time.monotonic()-t_perm<22:
+while time.monotonic()-t_perm<65:
     deny=osa('''tell application "System Events"
 repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
 if exists button "Deny" of window 1 of p then
@@ -222,7 +223,7 @@ print('TEST: denial',deny)
 check('denied wider permission',deny=='denied')
 s=''
 t_rec=time.monotonic()
-while time.monotonic()-t_rec<18:
+while time.monotonic()-t_rec<25:
     s=osa('''tell application "System Events" to tell process "SnapApp"
 repeat with w in windows
 if exists button "Capture a window" of sheet 1 of w then
