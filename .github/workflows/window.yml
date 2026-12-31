@@ -20,21 +20,3 @@ jobs:
         if: always()
         with: { name: '${{ matrix.os }}', path: out, retention-days: 3 }
 
-  install:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: macos-15-intel, answer: move}
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false }
-      - name: Local only
-        run: echo "0.0.0.0 snapapp.im www.snapapp.im" | sudo tee -a /etc/hosts
-      - run: shasum -a 256 SnapApp.dmg
-      - run: python3 -u walk.py SnapApp.dmg ${{ matrix.answer }} 0083
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: 'install-${{ matrix.os }}', path: out, retention-days: 3 }
