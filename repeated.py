@@ -62,6 +62,11 @@ pictures=Path.home()/'Pictures/SnapApp'
 def check(desc,ok):
     print("CHECK",desc,"PASS" if ok else "FAIL")
     if not ok:
+        rp = sh('/usr/bin/log','show','--last','2m','--style','compact','--predicate','process == "replayd" OR process == "ControlCenter" OR (process == "SnapApp" AND (subsystem CONTAINS "ScreenCapture" OR subsystem CONTAINS "ReplayKit" OR category CONTAINS "ScreenCapture"))').stdout
+        (out/'macos-log.txt').write_text(rp[-160000:])
+        lines = [l for l in rp.splitlines() if any(k in l for k in ('SnapApp','nativesnippingtool','stopCapture','stopStream','startCapture','Picker','picker','contentSharing','AudioVideo','Stream','stream','ERROR','error'))]
+        print('TEST: rp/cc interesting lines:', len(lines))
+        print('\n'.join(lines[-80:]))
         see('failure');ax('failure')
         raise AssertionError(desc)
 def access():
@@ -162,6 +167,9 @@ def again(n):
         if t in (1,5,14,24,33):
             sh('./Fixture','hover',x+w//2+6,y+h//2)
             see('turn'+str(n)+'-'+str(t))
+            if n>1 and 'Control Center Control Center 23' in (out/('turn'+str(n)+'-'+str(t)+'.txt')).read_text():
+                print('TEST: Control Center Currently Sharing popover appeared instead of picker on turn', n)
+                return False
         if score():
             print("TEST: system picker",n,"appeared after",round(time.monotonic()-start,1),"s")
             time.sleep(1.3);choose()
