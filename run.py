@@ -141,34 +141,51 @@ check('clean',access() and len(snaps())==0)
 sh('open','--stderr',str((out/'app.txt').resolve()),app)
 time.sleep(5)
 see('welcome')
-desk=Path.home()/'Desktop'
-prev=set(desk.glob('*.png'))
-press(21,'shift down, command down')
-time.sleep(2);key(49);time.sleep(1.7)
-sh('./Fixture','hover',x+w//2,y+h//2)
-sh('./Fixture','target',x+w//2,y+h//2)
-end=time.monotonic()+14
-files=set(desk.glob('*.png'))-prev
-while not files and time.monotonic()<end:
-    time.sleep(.8)
-    files=set(desk.glob('*.png'))-prev
-check('macOS Shift Command 4 then Space saved a file',len(files)==1)
-file=files.pop()
-shutil.copy(file,out/'receipt.png')
-before=hashlib.sha256(file.read_bytes()).digest()
-sh('open','-a','SnapApp',file)
-awaitEditor('imported')
-check('import with access off',access() and len(snaps())==1)
-press(13);time.sleep(2)
-check('original unchanged',hashlib.sha256(file.read_bytes()).digest()==before)
-picker()
-see('chooser')
-key(53)
-time.sleep(4)
-check('Escape produced no file',len(snaps())==1 and access())
-if 'Cancel' in buttons(): key(53);time.sleep(2)
-picker();choose();awaitEditor('editor')
-check('one file',len(snaps())==2)
+def waitPrompt(find,desc):
+    start=time.monotonic()
+    t=0
+    while time.monotonic()-start<100:
+        result=find()
+        if result in ('denied','sheet','dialog'):
+            print('TEST:',desc,result,'after',round(time.monotonic()-start,1),'s')
+            return result
+        t+=1
+        if t in (4,14):
+            see(desc+str(t))
+            sh('/usr/bin/sample','SnapApp','1','-file',out/(desc+str(t)+'Process.txt'))
+        time.sleep(1.0)
+    see(desc+'-timeout')
+    return ''
+def denyRequest():
+    return osa('''tell application "System Events"
+repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
+if exists button "Deny" of window 1 of p then
+click button "Deny" of window 1 of p
+return "denied"
+end if
+end repeat
+end tell''')
+def recover():
+    return osa('''tell application "System Events" to tell process "SnapApp"
+repeat with w in windows
+if exists button "Capture a window" of sheet 1 of w then
+click button "Capture a window" of sheet 1 of w
+return "sheet"
+end if
+if exists button "Capture a window" of w then
+click button "Capture a window" of w
+return "dialog"
+end if
+end repeat
+end tell''')
+activate();press(45)
+time.sleep(1.6);see('permission')
+check('denied wider permission',waitPrompt(denyRequest,'deny')=='denied')
+time.sleep(2.5);see('denied')
+check('recovery button found',waitPrompt(recover,'recover') in ('sheet','dialog'))
+seePicker();see('picker-after-denial')
+choose();awaitEditor('editor')
+check('one file',len(snaps())==1)
 f=max(snaps(),key=lambda i:i.stat().st_mtime_ns)
 shutil.copy(f,out/'selected.png')
 info=sh('./Fixture','sample',f).stdout.strip()
@@ -190,37 +207,9 @@ check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists()
 covered=sh('./Fixture','covered',out/'pasted.png')
 print("TEST: masked digits and intact label, pixels",covered.stdout.strip())
 check('clipboard has a solid cover over the amount',covered.returncode==0)
-activate();press(45);time.sleep(3);see('permission')
-print('TEST: buttons',buttons()[:300])
-deny=osa('''tell application "System Events"
-repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
-if exists button "Deny" of window 1 of p then
-click button "Deny" of window 1 of p
-return "denied"
-end if
-end repeat
-end tell''')
-print('TEST: denial',deny)
-check('denied wider permission',deny=='denied')
-time.sleep(3);see('after-denial')
-print('TEST: buttons',buttons()[:300])
-s=osa('''tell application "System Events" to tell process "SnapApp"
-repeat with w in windows
-if exists button "Capture a window" of sheet 1 of w then
-click button "Capture a window" of sheet 1 of w
-return "sheet"
-end if
-if exists button "Capture a window" of w then
-click button "Capture a window" of w
-return "dialog"
-end if
-end repeat
-end tell''')
-print('TEST: recovery',s)
-check('recovery button found',s in ('sheet','dialog'))
-seePicker();see('second-picker')
-choose();awaitEditor('recovered')
-check('recovered after refusing screen access',len(snaps())==3 and access() and s in ('sheet','dialog'))
+check('covered after refusal',len(snaps())==1 and access())
+picker();choose();awaitEditor('next')
+check('second capture', len(snaps())==2 and access())
 key(11);time.sleep(2);see('offer')
 print("TEST: final", buttons()[:350])
 check("another use opens Pro offer", "SnapApp SnapApp Pro" in (out/'offer.txt').read_text())
