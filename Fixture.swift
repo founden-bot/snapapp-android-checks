@@ -1,5 +1,75 @@
-import ScreenCaptureKit
 import AppKit
+if CommandLine.arguments.contains("sample") {
+    let path=CommandLine.arguments[2]
+    let image=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:path)))!
+    let color=image.colorAt(x:44,y:72)!.usingColorSpace(.sRGB)!
+    print(image.pixelsWide,image.pixelsHigh,color.redComponent,color.greenComponent,color.blueComponent,color.alphaComponent)
+    exit(0)
+}
+if CommandLine.arguments.contains("covered") {
+    let image=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[2])))!
+    let original=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:"out/selected.png")))!
+    guard original.pixelsWide == image.pixelsWide && original.pixelsHigh == image.pixelsHigh else {exit(1)}
+    let scale = image.pixelsWide / 400
+    guard scale > 0 else {exit(1)}
+    var digits = 0, label = 0
+    // Test the actual white pixels of the synthetic receipt, allowing for OS font metrics.
+    for y in (105*scale)..<(225*scale) {
+        for x in (34*scale)..<(311*scale) {
+            let before = original.colorAt(x:x,y:y)!.usingColorSpace(.sRGB)!
+            guard before.redComponent>0.85 && before.greenComponent>0.85 && before.blueComponent>0.85 else {continue}
+            let c = image.colorAt(x:x,y:y)!.usingColorSpace(.sRGB)!
+            if x >= 205*scale {
+                digits += 1
+                guard c.redComponent<0.03 && c.greenComponent<0.03 && c.blueComponent<0.03 && c.alphaComponent>0.97 else {exit(1)}
+            } else if x < 166*scale {
+                label += 1
+                guard c.redComponent>0.8 && c.greenComponent>0.8 && c.blueComponent>0.8 else {exit(1)}
+            }
+        }
+    }
+    guard digits>70 && label>120 else {exit(1)}
+    print(digits, label)
+    exit(0)
+}
+if CommandLine.arguments.contains("paste") {
+    guard let tiff=NSPasteboard.general.data(forType:.tiff), let image=NSBitmapImageRep(data:tiff) else {exit(1)}
+    try! image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/pasted.png"))
+    print(image.pixelsWide,image.pixelsHigh)
+    exit(0)
+}
+if CommandLine.arguments.contains("drag") {
+    let args = CommandLine.arguments.dropFirst(2).map { Int($0)! }
+    let shot=NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:"out/before-drag.png")))!
+    let scale = CGFloat(shot.pixelsWide)/CGDisplayBounds(CGMainDisplayID()).width
+    let x = Int(CGFloat(args[0]+args[2]/2)*scale), y = Int(CGFloat(args[1]+args[3]/2)*scale)
+    func green(_ x:Int, _ y:Int) -> Bool {
+        guard let c=shot.colorAt(x:x,y:y)?.usingColorSpace(.sRGB) else {return false}
+        return c.greenComponent>0.45 && c.blueComponent>0.3 && c.redComponent<0.24 && c.blueComponent<0.64
+    }
+    var l = x, r = x
+    // Measure the actual canvas layout after the tool and any offer are visible.
+    let scanY = y + Int(64*scale)
+    while green(l, scanY) {l -= 1}
+    while green(r, scanY) {r += 1}
+    guard r-l>130 else {exit(1)}
+    let sampleX=l+(r-l)/4
+    let top=(Int(CGFloat(args[1]+88)*scale)...scanY).first {green(sampleX,$0)}!
+    let bottom=(scanY...Int(CGFloat(args[1]+args[3]-32)*scale)).reversed().first {green(sampleX,$0)}!
+    let area=CGRect(x:CGFloat(l)/scale,y:CGFloat(top)/scale,width:CGFloat(r-l)/scale,height:CGFloat(bottom-top)/scale)
+    print("image",area)
+    let src=CGEventSource(stateID:.hidSystemState)
+    for i in -1...11 {
+        let t:CGEventType = i == -1 ? .mouseMoved : (i == 0 ? .leftMouseDown : (i == 11 ? .leftMouseUp : .leftMouseDragged))
+        let progress = CGFloat(max(0,min(i,10)))/10
+        let p = CGPoint(x:area.minX+(0.49+0.24*progress)*area.width, y:area.minY+(0.29+0.22*progress)*area.height)
+        let e=CGEvent(mouseEventSource:src, mouseType:t, mouseCursorPosition:p,mouseButton:.left)
+        e?.setIntegerValueField(.mouseEventClickState,value:1)
+        e?.post(tap:.cghidEventTap)
+        Thread.sleep(forTimeInterval:0.06)
+    }
+    exit(0)
+}
 if CommandLine.arguments.contains("hover") {
     let point=CGPoint(x: Double(CommandLine.arguments[2])!,y: Double(CommandLine.arguments[3])!)
     let src=CGEventSource(stateID:.hidSystemState)
@@ -44,77 +114,4 @@ label.frame = NSRect(x: 38, y: 145, width: 320, height: 50)
 box.contentView?.addSubview(label)
 box.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
-
-class Trial:NSObject, SCStreamOutput, SCStreamDelegate, SCContentSharingPickerObserver {
-    var stream:SCStream?
-    var count=0
-    var finishing=false
-    let picker=SCContentSharingPicker.shared
-    func ask() {
-        var config=SCContentSharingPickerConfiguration()
-        config.allowedPickerModes=[.singleWindow]
-        config.allowsChangingSelectedContent=false
-        picker.defaultConfiguration=config
-        picker.add(self)
-        picker.isActive=true
-        NSLog("TEST: request %d authorized %@",count+1,String(CGPreflightScreenCaptureAccess()))
-        picker.present(using:.window)
-    }
-    func end(_ width:Int, _ height:Int) {
-        count+=1
-        picker.remove(self)
-        picker.isActive=false
-        stream=nil
-        finishing=false
-        NSLog("TEST: finished %d %d %d authorized %@",count,width,height,String(CGPreflightScreenCaptureAccess()))
-        guard count<3 else {return}
-        DispatchQueue.main.asyncAfter(deadline:.now()+7){self.ask()}
-    }
-    func fail(_ error:Error?) { NSLog("TEST: problem %@",error?.localizedDescription ?? "no image") }
-    func contentSharingPicker(_ picker:SCContentSharingPicker,didCancelFor stream:SCStream?) { NSLog("TEST: cancelled") }
-    func contentSharingPickerStartDidFailWithError(_ error:Error) { fail(error) }
-    func contentSharingPicker(_ picker:SCContentSharingPicker,didUpdateWith f:SCContentFilter,for stream:SCStream?) {
-        guard f.style == .window else{return}
-        DispatchQueue.main.async {
-            let config=SCStreamConfiguration()
-            config.width=Int(f.contentRect.width * CGFloat(f.pointPixelScale))
-            config.height=Int(f.contentRect.height * CGFloat(f.pointPixelScale))
-            config.ignoreShadowsSingleWindow=true
-            config.showsCursor=false
-            config.capturesAudio=false
-            config.pixelFormat=kCVPixelFormatType_32BGRA
-            if CommandLine.arguments.contains("image") {
-                SCScreenshotManager.captureImage(contentFilter:f,configuration:config){ img,error in
-                    guard let img else { self.fail(error);return }
-                    DispatchQueue.main.async {self.end(img.width,img.height)}
-                }
-                return
-            }
-            let s=SCStream(filter:f,configuration:config,delegate:self)
-            self.stream=s
-            do {
-                try s.addStreamOutput(self,type:.screen,sampleHandlerQueue:.main)
-                s.startCapture{ e in if let e {self.fail(e)} }
-            }catch{self.fail(error)}
-        }
-    }
-    func stream(_ s: SCStream,didOutputSampleBuffer sample:CMSampleBuffer,of type:SCStreamOutputType){
-        guard !finishing, let b=sample.imageBuffer else{return}
-        finishing=true
-        let w=CVPixelBufferGetWidth(b),h=CVPixelBufferGetHeight(b)
-        s.stopCapture{e in
-            if let e {self.fail(e)}
-            DispatchQueue.main.async {
-                try? s.removeStreamOutput(self,type:.screen)
-                self.end(w,h)
-            }
-        }
-    }
-    func stream(_ s:SCStream,didStopWithError error:Error) {fail(error)}
-}
-let trial=Trial()
-if CommandLine.arguments.contains("trial"){
-    box.orderOut(nil)
-    DispatchQueue.main.asyncAfter(deadline:.now()+1){trial.ask()}
-}
 app.run()
