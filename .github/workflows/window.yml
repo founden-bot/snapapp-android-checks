@@ -5,16 +5,17 @@ permissions: { contents: read }
 jobs:
   check:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 14
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15-intel, macos-26] }
+      matrix: { os: [macos-15-intel, macos-26, macos-26-intel] }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Local only
         run: echo "0.0.0.0 snapapp.im www.snapapp.im" | sudo tee -a /etc/hosts
       - run: python3 -u run.py
+        timeout-minutes: 10
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: '${{ matrix.os }}', path: out, retention-days: 3 }

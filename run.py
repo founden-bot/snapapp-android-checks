@@ -102,7 +102,7 @@ def choose():
 def awaitEditor(name):
     t = time.monotonic()
     sampled=False
-    while time.monotonic()-t<145:
+    while time.monotonic()-t<65:
         has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines()) and (name!='recovered' or len(snaps())==3)
         if has:
             print("TEST: "+name+" appeared after",round(time.monotonic()-t,1),"s")
@@ -201,6 +201,7 @@ end if
 end repeat
 end tell''')
 print('TEST: denial',deny)
+check('denied wider permission',deny=='denied')
 time.sleep(3);see('after-denial')
 print('TEST: buttons',buttons()[:300])
 s=osa('''tell application "System Events" to tell process "SnapApp"
