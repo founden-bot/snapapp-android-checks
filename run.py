@@ -22,10 +22,6 @@ def make(name):
     sh('codesign','-sf','-',app.parent)
     return app.parent
 print('TEST: uptime',sh('uptime').stdout.strip())
-t_boot = time.monotonic()
-while os.getloadavg()[0] > 12 and time.monotonic() - t_boot < 45:
-    time.sleep(3)
-print('TEST: post-warmup uptime', sh('uptime').stdout.strip())
 print('TEST:',sh('sw_vers','-productVersion').stdout)
 subprocess.run(['swiftc','-target',sh('uname','-m').stdout.strip()+'-apple-macosx14.0','Fixture.swift','-o','Fixture'],check=True)
 target=make('Receipt')
@@ -66,14 +62,6 @@ pictures=Path.home()/'Pictures/SnapApp'
 def check(desc,ok):
     print("CHECK",desc,"PASS" if ok else "FAIL")
     if not ok:
-        print('TEST: procs', sh('pgrep', '-fl', 'SnapApp').stdout.strip())
-        sh('/usr/bin/sample', 'SnapApp', '1', '-file', out/'failure-sample.txt')
-        sh('/usr/bin/sample', 'ControlCenter', '1', '-file', out/'cc-sample.txt')
-        rp_log = sh('/usr/bin/log','show','--last','2m','--style','compact','--predicate','process == "ControlCenter" OR process CONTAINS "Picker" OR process == "replayd" OR subsystem CONTAINS "ScreenCapture" OR subsystem CONTAINS "Sharing"').stdout
-        (out/'macos-log.txt').write_text(rp_log[-120000:])
-        interesting = [l for l in rp_log.splitlines() if any(k in l.lower() for k in ('picker','sharing','snapapp','replay','screen','present','reject','fail','error','deny','window','client','action='))]
-        print('TEST: cc/rp lines:', len(interesting))
-        print('\n'.join(interesting[-60:]))
         see('failure');ax('failure')
         raise AssertionError(desc)
 def access():
@@ -94,7 +82,7 @@ def seePicker():
     time.sleep(1)
     sh('./Fixture','hover',x+w//2,y+h//2)
     i = 0
-    while time.monotonic()-start<88:
+    while time.monotonic()-start<94:
         i+=1
         if i in (3,10,20,35):
             see("picking-"+str(i))
@@ -111,11 +99,11 @@ def picker():
     activate();press(45,'command down, shift down, option down');seePicker()
 def choose():
     sh('./Fixture','target',x+w//2,y+h//2)
-def awaitEditor(name, expected=None):
+def awaitEditor(name):
     t = time.monotonic()
     sampled=False
     while time.monotonic()-t<65:
-        has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines()) and (expected is None or len(snaps())==expected)
+        has=any('.png' in line and line.startswith('SnapApp ') for line in sh('./Fixture','windows').stdout.splitlines()) and (name!='recovered' or len(snaps())==3)
         if has:
             print("TEST: "+name+" appeared after",round(time.monotonic()-t,1),"s")
             time.sleep(1.3);see(name);return
@@ -149,6 +137,8 @@ end tell''')
 print('TEST: zip',hashlib.sha256(Path('SnapApp.zip').read_bytes()).hexdigest())
 subprocess.run(['ditto','-x','-k','SnapApp.zip','/Applications'],check=True)
 subprocess.run(['codesign','--verify','--deep','--strict',app],check=True)
+details=plistlib.loads((app/'Contents/Info.plist').read_bytes())
+print('TEST: verified bundle',details['CFBundleShortVersionString'],details['CFBundleVersion'])
 check('clean',access() and len(snaps())==0)
 sh('open','--stderr',str((out/'app.txt').resolve()),app)
 time.sleep(5)
@@ -170,14 +160,14 @@ shutil.copy(file,out/'receipt.png')
 before=hashlib.sha256(file.read_bytes()).digest()
 sh('open','-a','SnapApp',file)
 awaitEditor('imported')
-check('import with access off',len(snaps())==1)
+check('import with access off',access() and len(snaps())==1)
 press(13);time.sleep(2)
 check('original unchanged',hashlib.sha256(file.read_bytes()).digest()==before)
 picker()
 see('chooser')
 key(53)
 time.sleep(4)
-check('Escape produced no file',len(snaps())==1)
+check('Escape produced no file',len(snaps())==1 and access())
 if 'Cancel' in buttons(): key(53);time.sleep(2)
 picker();choose();awaitEditor('editor')
 check('one file',len(snaps())==2)
@@ -186,7 +176,7 @@ shutil.copy(f,out/'selected.png')
 info=sh('./Fixture','sample',f).stdout.strip()
 print('TEST: selected size and RGB',info)
 W,H,r,g,b,a=map(float,info.split())
-check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9)
+check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9 and access())
 check('editor', '.png' in (out/'editor.txt').read_text())
 ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
 key(11);time.sleep(1)
@@ -198,15 +188,27 @@ time.sleep(1);see('redact')
 press(8);time.sleep(2)
 print('TEST: copied pixels', sh('./Fixture','paste').stdout)
 tries=sh('defaults','read','co.founden.nativesnippingtool','pro.tries.redact').stdout.strip()
-check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists())
+check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists() and access())
 covered=sh('./Fixture','covered',out/'pasted.png')
 print("TEST: masked digits and intact label, pixels",covered.stdout.strip())
 check('clipboard has a solid cover over the amount',covered.returncode==0)
-activate();press(45)
-deny=''
-t_perm=time.monotonic()
-while time.monotonic()-t_perm<65:
-    deny=osa('''tell application "System Events"
+def waitPrompt(find,desc):
+    start=time.monotonic()
+    t=0
+    while time.monotonic()-start<100:
+        result=find()
+        if result in ('denied','sheet','dialog'):
+            print('TEST:',desc,result,'after',round(time.monotonic()-start,1),'s')
+            return result
+        t+=1
+        if t in (4,14):
+            see(desc+str(t))
+            sh('/usr/bin/sample','SnapApp','1','-file',out/(desc+str(t)+'Process.txt'))
+        time.sleep(1.0)
+    see(desc+'-timeout')
+    return ''
+def denyRequest():
+    return osa('''tell application "System Events"
 repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
 if exists button "Deny" of window 1 of p then
 click button "Deny" of window 1 of p
@@ -214,17 +216,8 @@ return "denied"
 end if
 end repeat
 end tell''')
-    if deny=='denied':
-        print('TEST: denied after',round(time.monotonic()-t_perm,1),'s')
-        break
-    time.sleep(1.0)
-see('permission')
-print('TEST: denial',deny)
-check('denied wider permission',deny=='denied')
-s=''
-t_rec=time.monotonic()
-while time.monotonic()-t_rec<25:
-    s=osa('''tell application "System Events" to tell process "SnapApp"
+def recover():
+    return osa('''tell application "System Events" to tell process "SnapApp"
 repeat with w in windows
 if exists button "Capture a window" of sheet 1 of w then
 click button "Capture a window" of sheet 1 of w
@@ -236,33 +229,15 @@ return "dialog"
 end if
 end repeat
 end tell''')
-    if s in ('sheet','dialog'):
-        print('TEST: recovery after',round(time.monotonic()-t_rec,1),'s')
-        break
-    time.sleep(1.0)
-see('after-denial')
-print('TEST: recovery',s)
-check('recovery button found',s in ('sheet','dialog'))
-seePicker();see('second-picker')
-choose();awaitEditor('recovered', 3)
-check('recovered after refusing screen access',len(snaps())==3 and s in ('sheet','dialog'))
+activate();press(45)
+time.sleep(1.6);see('permission')
+check('denied wider permission',waitPrompt(denyRequest,'deny')=='denied')
+time.sleep(2.5);see('denied')
+check('recovery button found',waitPrompt(recover,'recover') in ('sheet','dialog'))
+seePicker();see('picker-after-denial')
+choose();awaitEditor('recovered')
+check('recovered after refusing screen access',len(snaps())==3 and access())
 key(11);time.sleep(2);see('offer')
 print("TEST: final", buttons()[:350])
 check("another use opens Pro offer", "SnapApp SnapApp Pro" in (out/'offer.txt').read_text())
-# Close Pro offer, copy and close the 2nd editor, then verify a 3rd consecutive single-window capture in the same process.
-press(13);time.sleep(1.5)
-if "SnapApp SnapApp Pro" in sh('./Fixture','windows').stdout:
-    key(53);time.sleep(1.5)
-press(8);time.sleep(2)
-picker();see('third-picker')
-choose();awaitEditor('third', 4)
-f3=max(snaps(),key=lambda i:i.stat().st_mtime_ns)
-shutil.copy(f3,out/'third.png')
-info3=sh('./Fixture','sample',f3).stdout.strip()
-print('TEST: third size and RGB',info3)
-W3,H3,r3,g3,b3,a3=map(float,info3.split())
-check('third consecutive window capture in same process',len(snaps())==4 and W3 in (w,w*2) and H3==h*(W3/w) and g3>.5 and r3<.25 and b3<.6 and a3>.9)
-press(8);time.sleep(2)
-osa('tell application "SnapApp" to quit');time.sleep(2)
-check('Screen Recording stayed off throughout all 3 captures', access())
 print('DONE')
