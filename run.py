@@ -22,6 +22,10 @@ def make(name):
     sh('codesign','-sf','-',app.parent)
     return app.parent
 print('TEST: uptime',sh('uptime').stdout.strip())
+t_boot = time.monotonic()
+while os.getloadavg()[0] > 12 and time.monotonic() - t_boot < 45:
+    time.sleep(3)
+print('TEST: post-warmup uptime', sh('uptime').stdout.strip())
 print('TEST:',sh('sw_vers','-productVersion').stdout)
 subprocess.run(['swiftc','-target',sh('uname','-m').stdout.strip()+'-apple-macosx14.0','Fixture.swift','-o','Fixture'],check=True)
 target=make('Receipt')
