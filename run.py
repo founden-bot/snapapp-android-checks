@@ -62,6 +62,8 @@ pictures=Path.home()/'Pictures/SnapApp'
 def check(desc,ok):
     print("CHECK",desc,"PASS" if ok else "FAIL")
     if not ok:
+        print('TEST: procs', sh('pgrep', '-fl', 'SnapApp').stdout.strip())
+        sh('/usr/bin/sample', 'SnapApp', '1', '-file', out/'failure-sample.txt')
         see('failure');ax('failure')
         raise AssertionError(desc)
 def access():
@@ -190,9 +192,11 @@ check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists()
 covered=sh('./Fixture','covered',out/'pasted.png')
 print("TEST: masked digits and intact label, pixels",covered.stdout.strip())
 check('clipboard has a solid cover over the amount',covered.returncode==0)
-activate();press(45);time.sleep(3);see('permission')
-print('TEST: buttons',buttons()[:300])
-deny=osa('''tell application "System Events"
+activate();press(45)
+deny=''
+t_perm=time.monotonic()
+while time.monotonic()-t_perm<22:
+    deny=osa('''tell application "System Events"
 repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
 if exists button "Deny" of window 1 of p then
 click button "Deny" of window 1 of p
@@ -200,11 +204,17 @@ return "denied"
 end if
 end repeat
 end tell''')
+    if deny=='denied':
+        print('TEST: denied after',round(time.monotonic()-t_perm,1),'s')
+        break
+    time.sleep(1.0)
+see('permission')
 print('TEST: denial',deny)
 check('denied wider permission',deny=='denied')
-time.sleep(3);see('after-denial')
-print('TEST: buttons',buttons()[:300])
-s=osa('''tell application "System Events" to tell process "SnapApp"
+s=''
+t_rec=time.monotonic()
+while time.monotonic()-t_rec<18:
+    s=osa('''tell application "System Events" to tell process "SnapApp"
 repeat with w in windows
 if exists button "Capture a window" of sheet 1 of w then
 click button "Capture a window" of sheet 1 of w
@@ -216,6 +226,11 @@ return "dialog"
 end if
 end repeat
 end tell''')
+    if s in ('sheet','dialog'):
+        print('TEST: recovery after',round(time.monotonic()-t_rec,1),'s')
+        break
+    time.sleep(1.0)
+see('after-denial')
 print('TEST: recovery',s)
 check('recovery button found',s in ('sheet','dialog'))
 seePicker();see('second-picker')
