@@ -141,38 +141,101 @@ check('clean',access() and len(snaps())==0)
 sh('open','--stderr',str((out/'app.txt').resolve()),app)
 time.sleep(5)
 see('welcome')
-def score():
-    data=sh('./Fixture','windows').stdout
-    return 'SharedContentPickerDisplayControls' in data
-def again(n):
-    activate();press(45,'command down, shift down, option down')
-    start = time.monotonic()
-    t = 0
-    while time.monotonic()-start<96:
+desk=Path.home()/'Desktop'
+prev=set(desk.glob('*.png'))
+press(21,'shift down, command down')
+time.sleep(2);key(49);time.sleep(1.7)
+sh('./Fixture','hover',x+w//2,y+h//2)
+sh('./Fixture','target',x+w//2,y+h//2)
+end=time.monotonic()+14
+files=set(desk.glob('*.png'))-prev
+while not files and time.monotonic()<end:
+    time.sleep(.8)
+    files=set(desk.glob('*.png'))-prev
+check('macOS Shift Command 4 then Space saved a file',len(files)==1)
+file=files.pop()
+shutil.copy(file,out/'receipt.png')
+before=hashlib.sha256(file.read_bytes()).digest()
+sh('open','-a','SnapApp',file)
+awaitEditor('imported')
+check('import with access off',access() and len(snaps())==1)
+press(13);time.sleep(2)
+check('original unchanged',hashlib.sha256(file.read_bytes()).digest()==before)
+picker()
+see('chooser')
+key(53)
+time.sleep(4)
+check('Escape produced no file',len(snaps())==1 and access())
+if 'Cancel' in buttons(): key(53);time.sleep(2)
+picker();choose();awaitEditor('editor')
+check('one file',len(snaps())==2)
+f=max(snaps(),key=lambda i:i.stat().st_mtime_ns)
+shutil.copy(f,out/'selected.png')
+info=sh('./Fixture','sample',f).stdout.strip()
+print('TEST: selected size and RGB',info)
+W,H,r,g,b,a=map(float,info.split())
+check('selected window only',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9 and access())
+check('editor', '.png' in (out/'editor.txt').read_text())
+ex,ey,ew,eh=map(int,rect("SnapApp").split(', '))
+key(11);time.sleep(1)
+shot("before-drag")
+drag=sh('./Fixture','drag',ex,ey,ew,eh)
+print("TEST: target",drag.returncode,drag.stdout)
+check("located receipt",drag.returncode==0)
+time.sleep(1);see('redact')
+press(8);time.sleep(2)
+print('TEST: copied pixels', sh('./Fixture','paste').stdout)
+tries=sh('defaults','read','co.founden.nativesnippingtool','pro.tries.redact').stdout.strip()
+check('Pro redaction used and copied',tries=='1' and (out/'pasted.png').exists() and access())
+covered=sh('./Fixture','covered',out/'pasted.png')
+print("TEST: masked digits and intact label, pixels",covered.stdout.strip())
+check('clipboard has a solid cover over the amount',covered.returncode==0)
+def waitPrompt(find,desc):
+    start=time.monotonic()
+    t=0
+    while time.monotonic()-start<100:
+        result=find()
+        if result in ('denied','sheet','dialog'):
+            print('TEST:',desc,result,'after',round(time.monotonic()-start,1),'s')
+            return result
         t+=1
-        if t in (1,5,14,24,33):
-            sh('./Fixture','hover',x+w//2+6,y+h//2)
-            see('turn'+str(n)+'-'+str(t))
-        if score():
-            print("TEST: system picker",n,"appeared after",round(time.monotonic()-start,1),"s")
-            time.sleep(1.3);choose()
-            end=time.monotonic()+15
-            while len(snaps())<n and time.monotonic()<end:
-                time.sleep(.5)
-            if len(snaps())!=n:return False
-            awaitEditor('shot'+str(n))
-            info=sh('./Fixture','sample',max(snaps(),key=lambda i:i.stat().st_mtime_ns)).stdout
-            print("TEST: received",info.strip())
-            W,H,r,g,b,a=map(float,info.split())
-            check('selected pixels',W in (w,w*2) and H==h*(W/w) and g>.5 and r<.25 and b<.6 and a>.9)
-            press(8)
-            time.sleep(5)
-            see('copied'+str(n))
-            return True
-        time.sleep(1.4)
-    see('timeout'+str(n));return False
-check('first screenshot',again(1))
-check('next screenshot',again(2))
-check('another screenshot',again(3))
-check('permission still off',access() and len(snaps())==3)
-print("DONE")
+        if t in (4,14):
+            see(desc+str(t))
+            sh('/usr/bin/sample','SnapApp','1','-file',out/(desc+str(t)+'Process.txt'))
+        time.sleep(1.0)
+    see(desc+'-timeout')
+    return ''
+def denyRequest():
+    return osa('''tell application "System Events"
+repeat with p in (every process whose bundle identifier is "com.apple.accessibility.universalAccessAuthWarn")
+if exists button "Deny" of window 1 of p then
+click button "Deny" of window 1 of p
+return "denied"
+end if
+end repeat
+end tell''')
+def recover():
+    return osa('''tell application "System Events" to tell process "SnapApp"
+repeat with w in windows
+if exists button "Capture a window" of sheet 1 of w then
+click button "Capture a window" of sheet 1 of w
+return "sheet"
+end if
+if exists button "Capture a window" of w then
+click button "Capture a window" of w
+return "dialog"
+end if
+end repeat
+end tell''')
+activate();press(45)
+time.sleep(1.6);see('permission')
+check('denied wider permission',waitPrompt(denyRequest,'deny')=='denied')
+time.sleep(2.5);see('denied')
+check('recovery button found',waitPrompt(recover,'recover') in ('sheet','dialog'))
+seePicker();see('picker-after-denial')
+choose();awaitEditor('recovered')
+check('recovered after refusing screen access',len(snaps())==3 and access() and s in ('sheet','dialog'))
+key(11);time.sleep(2);see('offer')
+print("TEST: final", buttons()[:350])
+check("another use opens Pro offer", "SnapApp SnapApp Pro" in (out/'offer.txt').read_text())
+print('DONE')
